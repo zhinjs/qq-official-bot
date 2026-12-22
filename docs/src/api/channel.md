@@ -263,6 +263,10 @@ await bot.channelService.unpinMessage(channel_id, message_id)
 
 ### 设置子频道公告
 
+::: warning 已下线
+官方已下线创建、删除频道公告接口，`setChannelAnnounce`、`guild.announce` 与 `event.asAnnounce` 已标记为废弃。
+:::
+
 将指定消息设为子频道公告。
 
 **方法名**: `bot.setChannelAnnounce(guildId, channelId, messageId)`

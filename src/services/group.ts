@@ -31,10 +31,45 @@ export interface GroupInfo {
     group_member_num: number;
     /** 跨应用关联群 openid，绑定了第三方应用时有效。 */
     union_group_openid?: string;
+    /** 群主 openid。 */
+    owner_openid?: string;
+    /** 群主在应用/开放平台下的统一标识（如有）。 */
+    owner_union_openid?: string;
 }
 
 export type GroupMemberRole = 'member' | 'owner' | 'admin'
 export type GroupReceiveMessageSetting = 'all' | 'only_mention' | 'mention_and_context'
+
+export type GroupBotPermission = 'remove_member' | 'recall_others_message' | 'at_all_members'
+
+/** 机器人管理员权限项及群主授权状态。 */
+export interface GroupBotPermissionItem {
+    permission: GroupBotPermission;
+    /** 群主是否授权机器人使用该项。 */
+    group_authorized: boolean;
+}
+
+export interface GroupAnnouncement {
+    content: string;
+    /** 发布时间（RFC3339 格式）。 */
+    publish_time: string;
+    /** 是否置顶（入群须知恒为 false）。 */
+    pinned: boolean;
+    publisher_openid: string;
+    publisher_name: string;
+    /** 已读人数（入群须知恒为 0）。 */
+    read_count: number;
+    images: string[];
+    /** announcement=公告，instruction=入群须知。 */
+    type: 'announcement' | 'instruction';
+}
+
+export interface GroupAnnouncementList {
+    /** 按时间倒序；入群须知仅在首页出现且排在最前。 */
+    announces: GroupAnnouncement[];
+    /** 空字符串表示没有更多。 */
+    next_cursor: string;
+}
 
 export interface GroupBotState {
     member_openid: string;
@@ -42,6 +77,8 @@ export interface GroupBotState {
     allow_proactive_msg: boolean;
     recv_msg_setting: GroupReceiveMessageSetting;
     member_role: GroupMemberRole;
+    /** 机器人管理员权限项及群主授权状态。 */
+    admin_permissions?: GroupBotPermissionItem[];
 }
 
 export interface GroupMemberInfo {
@@ -268,6 +305,14 @@ export class GroupService {
 
     async getBotState(groupOpenid: string): Promise<GroupBotState> {
         const { data } = await this.request.get<GroupBotState>(`/v2/groups/${groupOpenid}/bot_state`)
+        return data
+    }
+
+    /** 分页查询群公告与入群须知，limit 默认 10、最大 50。 */
+    async getAnnounces(groupOpenid: string, options: PageOptions = {}): Promise<GroupAnnouncementList> {
+        const { data } = await this.request.get<GroupAnnouncementList>(`/v2/groups/${groupOpenid}/announces`, {
+            params: options
+        })
         return data
     }
 

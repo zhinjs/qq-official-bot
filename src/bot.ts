@@ -107,6 +107,10 @@ export class Bot<T extends ReceiverMode = ReceiverMode, M extends ApplicationPla
         this.on('notice.group.member.increase', event => {
             void this.groupService.handleMemberAdded(event.group_id, event.user_id).catch(handleError)
         })
+        this.on('notice.group.member_role_change', event => {
+            // 缓存中保存了 member_role，重新拉取该成员
+            void this.groupService.handleMemberAdded(event.group_id, event.user_id).catch(handleError)
+        })
         this.on('notice.group.member.decrease', event => {
             void this.groupService.handleMemberRemoved(event.group_id, event.user_id).catch(handleError)
         })
@@ -220,6 +224,7 @@ export class Bot<T extends ReceiverMode = ReceiverMode, M extends ApplicationPla
 
     /**
      * 设置频道公告
+     * @deprecated 官方已下线频道公告接口
      * @param guild_id
      * @param channel_id
      * @param message_id
@@ -531,6 +536,10 @@ export class Bot<T extends ReceiverMode = ReceiverMode, M extends ApplicationPla
         return this.group(group_id).botState()
     }
     /** 拉取入群申请列表 */
+    async getGroupAnnounces(group_id: string, options?: Parameters<Group['announces']>[0]) {
+        return this.group(group_id).announces(options)
+    }
+
     async getGroupJoinRequests(group_id: string, options?: Parameters<Group['joinRequests']>[0]) {
         return this.group(group_id).joinRequests(options)
     }

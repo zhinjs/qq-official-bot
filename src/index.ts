@@ -1,5 +1,6 @@
 // Core classes
 export * from './client'
+export * from './errors'
 export * from './bot'
 export * from './receivers'
 

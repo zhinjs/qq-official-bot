@@ -41,6 +41,7 @@ export class Guild {
         return this.bot.guildService.applyAccess(this.id, channelId, apiInfo, desc)
     }
 
+    /** @deprecated 官方已下线频道公告接口 */
     announce(channelId: string, messageId: string) {
         return this.bot.permissionService.setChannelAnnounce(this.id, channelId, messageId)
     }

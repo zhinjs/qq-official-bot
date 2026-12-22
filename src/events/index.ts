@@ -10,6 +10,10 @@ import {
     FriendChangeNoticeEvent,
     FriendReceiveNoticeEvent,
     GroupActionNoticeEvent,
+    GroupBotPermissionNoticeEvent,
+    GroupBotProactiveMsgNoticeEvent,
+    GroupBotRecvScopeNoticeEvent,
+    GroupMemberRoleNoticeEvent,
     GroupChangeNoticeEvent,
     GroupMemberChangeNoticeEvent,
     GroupJoinRequestNoticeEvent,
@@ -28,7 +32,14 @@ import {ReceiverMode} from "@/receivers";
 import {ApplicationPlatform} from "@/receivers/middleware";
 
 export * from "./message"
-export { GroupJoinRequestNoticeEvent, SubscribeStatusNoticeEvent } from './notice'
+export {
+    GroupBotPermissionNoticeEvent,
+    GroupBotProactiveMsgNoticeEvent,
+    GroupBotRecvScopeNoticeEvent,
+    GroupMemberRoleNoticeEvent,
+    GroupJoinRequestNoticeEvent,
+    SubscribeStatusNoticeEvent,
+} from './notice'
 
 export type EventParser<T extends keyof EventMap = keyof EventMap> = (this: Bot<ReceiverMode, ApplicationPlatform>, event: T, payload: Dict) => Parameters<EventMap[T]>[0]
 
@@ -82,6 +93,11 @@ export const EVENT_REGISTRY = [
     { gateway: 'GROUP_MEMBER_ADD', name: 'notice.group.member.increase', parser: GroupMemberChangeNoticeEvent.parse },
     { gateway: 'GROUP_MEMBER_REMOVE', name: 'notice.group.member.decrease', parser: GroupMemberChangeNoticeEvent.parse },
     { gateway: 'GROUP_JOIN_REQUEST', name: 'notice.group.join_request', parser: GroupJoinRequestNoticeEvent.parse },
+    { gateway: 'GROUP_BOT_PROACTIVE_MSG_CHANGE', name: 'notice.group.bot_proactive_msg_change', parser: GroupBotProactiveMsgNoticeEvent.parse },
+    { gateway: 'GROUP_BOT_RECV_SCOPE_CHANGE', name: 'notice.group.bot_recv_scope_change', parser: GroupBotRecvScopeNoticeEvent.parse },
+    { gateway: 'GROUP_BOT_PERMISSION_CHANGE', name: 'notice.group.bot_permission_change', parser: GroupBotPermissionNoticeEvent.parse },
+    { gateway: 'GROUP_MEMBER_ROLE_CHANGE', name: 'notice.group.member_role_change', parser: GroupMemberRoleNoticeEvent.parse },
+    // 官方已下线以下两个事件，合并至 GROUP_BOT_RECV_SCOPE_CHANGE；保留注册以兼容存量推送
     { gateway: 'GROUP_MSG_REJECT', name: 'notice.group.receive_close', parser: GroupReceiveNoticeEvent.parse },
     { gateway: 'GROUP_MSG_RECEIVE', name: 'notice.group.receive_open', parser: GroupReceiveNoticeEvent.parse },
     { gateway: 'GUILD_CREATE', name: 'notice.guild.increase', parser: GuildChangeNoticeEvent.parse },
@@ -175,7 +191,7 @@ export interface EventMap {
     'notice.reaction.add'(e:MessageReactionNoticeEvent):void
     'notice.reaction.remove'(e: MessageReactionNoticeEvent): void
 
-    'notice.group'(e: ActionNoticeEvent | GroupChangeNoticeEvent | GroupMemberChangeNoticeEvent | GroupReceiveNoticeEvent | GroupJoinRequestNoticeEvent | SubscribeStatusNoticeEvent): void
+    'notice.group'(e: ActionNoticeEvent | GroupChangeNoticeEvent | GroupMemberChangeNoticeEvent | GroupReceiveNoticeEvent | GroupJoinRequestNoticeEvent | SubscribeStatusNoticeEvent | GroupBotPermissionNoticeEvent | GroupBotProactiveMsgNoticeEvent | GroupBotRecvScopeNoticeEvent | GroupMemberRoleNoticeEvent): void
 
     'notice.group.subscribe'(e: SubscribeStatusNoticeEvent): void
 
@@ -191,8 +207,18 @@ export interface EventMap {
 
     'notice.group.join_request'(e: GroupJoinRequestNoticeEvent): void
 
+    'notice.group.bot_proactive_msg_change'(e: GroupBotProactiveMsgNoticeEvent): void
+
+    'notice.group.bot_recv_scope_change'(e: GroupBotRecvScopeNoticeEvent): void
+
+    'notice.group.bot_permission_change'(e: GroupBotPermissionNoticeEvent): void
+
+    'notice.group.member_role_change'(e: GroupMemberRoleNoticeEvent): void
+
+    /** @deprecated 官方已下线，请改用 notice.group.bot_recv_scope_change */
     'notice.group.receive_close'(e: GroupReceiveNoticeEvent): void
 
+    /** @deprecated 官方已下线，请改用 notice.group.bot_recv_scope_change */
     'notice.group.receive_open'(e: GroupReceiveNoticeEvent): void
 
     'notice.group.action'(e: GroupActionNoticeEvent): void

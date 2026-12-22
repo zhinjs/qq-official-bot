@@ -7,6 +7,7 @@ import { Session } from "./core/session";
 import type { Dict, LogLevel, DataPacket } from "@/types";
 import { EventMap, EventParserMap, resolveGatewayEvent } from "./events";
 import { Intent } from "./constants";
+import { ApiError } from "./errors";
 import type { ApplicationPlatform } from "@/receivers/middleware";
 import {ReceiverMode,ReceiveModeConfig} from "@/receivers";
 import type { GroupMemberCacheOptions } from '@/services/group'
@@ -157,17 +158,23 @@ export class Client<T extends ReceiverMode, M extends ApplicationPlatform = Appl
             (res) => {
                 if (!res?.response?.data) return Promise.reject(res);
 
-                const {
-                    code = res.response.status,
-                    message = res.response.statusText
-                } = res.response.data;
+                const { status, statusText, data, headers } = res.response;
+                // 官方错误码字段为 err_code，部分旧接口只返回 code
+                const code = Number(data.err_code || data.code || status);
+                const message = data.message ?? statusText;
 
                 if ([304023, 304024].includes(code)) {
                     this.logger.warn(message);
-                    return Promise.resolve(res.response.data);
+                    return Promise.resolve(data);
                 }
 
-                const error = new Error(`Request "${res.config.url}" failed with code(${code}): ${message}`);
+                const error = new ApiError(`Request "${res.config.url}" failed with code(${code}): ${message}`, {
+                    code,
+                    status,
+                    url: res.config.url,
+                    traceId: data.trace_id ?? headers?.['x-tps-trace-id'],
+                    data,
+                });
                 return Promise.reject(error);
             }
         );

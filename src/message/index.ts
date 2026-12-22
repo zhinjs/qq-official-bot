@@ -18,4 +18,5 @@ export type {
     StreamMessageResult,
     StreamMessageExtInfo,
     CreatePrivateStreamOptions,
+    SuggestPrompt,
 } from './stream';

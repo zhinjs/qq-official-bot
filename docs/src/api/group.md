@@ -63,14 +63,19 @@ await bot.messageService.sendGroupMessage(group_id, [
 | `messageId` | `string` | ✅ | 消息 ID |
 
 ```typescript
-// 使用服务模块（推荐）
-const result = await bot.messageService.recallGroupMessage(group_id, message_id)
-if (result.success) {
-    console.log('群消息撤回成功')
-}
+import { ApiError } from 'qq-official-bot'
 
-// 使用传统方法（向后兼容）
-const success = await bot.recallGroupMessage(group_id, message_id)
+try {
+    await bot.recallGroupMessage(group_id, message_id)
+} catch (error) {
+    if (error instanceof ApiError && error.code === 40064009) {
+        console.log('消息已被其他成员撤回')
+    } else if (error instanceof ApiError && error.code === 40064010) {
+        console.log('消息已被本机器人撤回')
+    } else {
+        throw error
+    }
+}
 ```
 
 ## 👥 群聊管理
@@ -78,7 +83,7 @@ const success = await bot.recallGroupMessage(group_id, message_id)
 最新群管理接口集中在 `bot.groupService`，同时提供 `bot.getGroupInfo()` 等快捷方法。
 
 ::: warning 权限与频控
-群基本信息、机器人群内状态目前仅对白名单机器人开放（30 QPM）。入群审批与禁言要求机器人是群管理员；详细频控以 QQ 官方文档为准。
+群基本信息、机器人群内状态、群公告列表目前仅对白名单机器人开放（30 QPS）。入群审批与禁言要求机器人是群管理员；详细频控以 QQ 官方文档为准。
 :::
 
 ### 群信息与机器人状态
@@ -88,9 +93,32 @@ const info = await bot.getGroupInfo(group_openid)
 console.log(info.group_name, info.group_member_num, info.group_tags)
 // 绑定了第三方应用时，可用 union_group_openid 跨应用关联同一个群
 console.log(info.union_group_openid)
+// 群主 openid；owner_union_openid 为群主在应用/开放平台下的统一标识（如有）
+console.log(info.owner_openid, info.owner_union_openid)
 
 const state = await bot.getGroupBotState(group_openid)
 console.log(state.member_role, state.recv_msg_setting, state.allow_proactive_msg)
+// 管理员权限项：remove_member / recall_others_message / at_all_members
+const canRecall = state.admin_permissions?.some(
+    item => item.permission === 'recall_others_message' && item.group_authorized
+)
+```
+
+### 群公告列表
+
+分页查询群公告与入群须知。`limit` 默认 10、最大 50；`next_cursor` 为空表示没有更多。
+
+```typescript
+const page = await bot.group(group_openid).announces({ limit: 10 })
+// 等价的快捷方法：bot.getGroupAnnounces(group_openid, { limit: 10 })
+
+for (const item of page.announces) {
+    // type: announcement=公告，instruction=入群须知（仅在首页出现且排在最前）
+    console.log(item.type, item.publisher_name, item.publish_time, item.content, item.images)
+}
+if (page.next_cursor) {
+    await bot.group(group_openid).announces({ cursor: page.next_cursor })
+}
 ```
 
 ### 群成员查询
@@ -377,6 +405,46 @@ bot.on('message.group.at', async (event) => {
 
 `mentions` 为可选字段，SDK 原样保留网关提供的列表，缺失时为 `undefined`。[群 @ 消息文档](https://bot.q.qq.com/wiki/develop/api-v2/autogen/event/group_at_message_create.html)说明其列表不包含机器人自身，因此不能用它作为所有模式下判断是否 @ 机器人的统一依据。
 
+#### 私聊回复群消息发送者
+
+`event.replyPrivate()` 使用群消息的 `msg_id` 私聊回复发送者，要求对方与机器人为好友关系：
+
+```typescript
+bot.on('message.group.at', async (event) => {
+    await event.replyPrivate('结果已私聊发给你')
+})
+```
+
+群消息被动回复有效期为 60 分钟，每条消息最多回复 5 次（机器人开发者为该群群主或管理员时为 50 次），群内回复与私聊回复共用次数上限。
+
+### 机器人群内状态与权限事件
+
+以下事件均属于 `GROUP_AND_C2C_EVENT` 意图，公共字段为 `group_id`、`operator_id`、`time`（Unix 秒）：
+
+| 事件名 | 官方事件 | 主要字段 |
+|------|------|------|
+| `notice.group.bot_proactive_msg_change` | `GROUP_BOT_PROACTIVE_MSG_CHANGE` | `allow_proactive_msg`、`previous_allow_proactive_msg` |
+| `notice.group.bot_recv_scope_change` | `GROUP_BOT_RECV_SCOPE_CHANGE` | `recv_msg_setting`、`previous_recv_msg_setting` |
+| `notice.group.bot_permission_change` | `GROUP_BOT_PERMISSION_CHANGE` | `changes: { permission, enabled }[]` |
+| `notice.group.member_role_change` | `GROUP_MEMBER_ROLE_CHANGE` | `user_id`、`member_role`、`previous_member_role`、`admin_permissions` |
+
+```typescript
+bot.on('notice.group.bot_recv_scope_change', async (event) => {
+    if (event.recv_msg_setting === 'all') {
+        // 该事件的 event_id 可用于被动回复
+        await bot.sendGroupMessage(event.group_id, '现在可以接收全部群消息了', { event_id: event.event_id })
+    }
+})
+
+bot.on('notice.group.member_role_change', (event) => {
+    console.log(event.user_id, event.previous_member_role, '->', event.member_role)
+})
+```
+
+::: warning 已下线
+官方已下线 `GROUP_MSG_RECEIVE` / `GROUP_MSG_REJECT`，对应的 `notice.group.receive_open` / `notice.group.receive_close` 不会再触发，请改用 `notice.group.bot_recv_scope_change`。
+:::
+
 ### 监听群成员变更事件
 
 当群内有成员加入或退出时，会触发 `notice.group.member` 事件（对应官方 `GROUP_MEMBER_ADD` / `GROUP_MEMBER_REMOVE`）。需在 `intents` 中订阅 `GROUP_MEMBER`（`1 << 24`，官方文档中名为 `GROUP_MEMBER_EVENT`，两者均可）。退群事件的 `event.user_openid` 为成员的用户 OpenID（可能为空）。
@@ -461,6 +529,9 @@ interface GroupInfo {
     group_class_text: string
     group_tags: string[]
     group_member_num: number
+    union_group_openid?: string
+    owner_openid?: string
+    owner_union_openid?: string
 }
 
 interface GroupBotState {
@@ -469,6 +540,10 @@ interface GroupBotState {
     allow_proactive_msg: boolean
     recv_msg_setting: 'all' | 'only_mention' | 'mention_and_context'
     member_role: 'member' | 'owner' | 'admin'
+    admin_permissions?: {
+        permission: 'remove_member' | 'recall_others_message' | 'at_all_members'
+        group_authorized: boolean
+    }[]
 }
 ```
 

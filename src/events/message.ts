@@ -1,12 +1,13 @@
 import type { Bot } from "@/bot";
 import type { Sendable } from "@/elements";
+import type { SendOptions } from "@/services/message";
 import type { Announce, Dict, EmojiType, PinsMessage, MentionedGroupMember } from "@/types";
 import {Message, parseMessageSceneExt} from "@/message/parser"
 import type { EventParser } from "@/events"
 import type { CreatePrivateStreamOptions } from "@/message/stream"
 
 export interface MessageEvent {
-    reply(message: Sendable, quote?: boolean): Promise<any>
+    reply(message: Sendable, options?: SendOptions | boolean): Promise<any>
 }
 
 export class PrivateMessageEvent extends Message implements MessageEvent {
@@ -24,10 +25,10 @@ export class PrivateMessageEvent extends Message implements MessageEvent {
     async recall(){
         if(this.sub_type==='direct') return this.direct.recall(this.message_id)
     }
-    async reply(message: Sendable) {
+    async reply(message: Sendable, options?: SendOptions) {
         return this.sub_type === 'direct' ?
-            this.direct.send(message, this) :
-            this.user.send(message, this)
+            this.direct.send(message, this, options) :
+            this.user.send(message, this, options)
     }
     /** 发送「输入中」状态（1-60 秒），频道私信不可用 */
     inputNotify(seconds?: number) {
@@ -85,8 +86,16 @@ export class GroupMessageEvent extends Message implements MessageEvent {
         return this.bot.group(this.group_id)
     }
 
-    async reply(message: Sendable) {
-        return this.group.send(message, this)
+    async reply(message: Sendable, options?: SendOptions) {
+        return this.group.send(message, this, options)
+    }
+
+    /**
+     * 私聊回复该群消息的发送者，要求对方与机器人为好友关系。
+     * 有效期按群消息规则计算，回复次数与群内回复共用上限。
+     */
+    async replyPrivate(message: Sendable, options?: SendOptions) {
+        return this.bot.user(this.sender.user_openid ?? this.user_id).send(message, this, options)
     }
 
     /** 撤回该消息（机器人为群管理员时可撤回成员消息）。 */
@@ -118,6 +127,7 @@ export class GuildMessageEvent extends Message implements MessageEvent {
 
     /**
      * 将该消息设置为公告
+     * @deprecated 官方已下线频道公告接口
      */
     async asAnnounce(): Promise<Announce> {
         return this.guild.announce(this.channel_id, this.id)
@@ -142,8 +152,8 @@ export class GuildMessageEvent extends Message implements MessageEvent {
      * 回复消息
      * @param message {Sendable} 回复内容
      */
-    async reply(message: Sendable) {
-        return this.channel.send(message, this)
+    async reply(message: Sendable, options?: SendOptions) {
+        return this.channel.send(message, this, options)
     }
 
     /**

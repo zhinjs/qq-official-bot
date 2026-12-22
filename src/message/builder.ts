@@ -5,6 +5,7 @@
 import { Sendable, MessageElem, ImageElem, VideoElem, AudioElem, ReplyElem, AtElem, LinkElem, TextElem, FaceElem, MDElem, KeyboardElem, ButtonElem, EmbedElem, ArkElem, CardElem, MessageCard } from "@/elements";
 import { md5 } from "@/utils";
 import { randomInt } from "crypto";
+import type { SuggestPrompt } from "./stream";
 
 export interface MessagePayload {
   msg_seq: number;
@@ -28,6 +29,8 @@ export interface MessagePayload {
   embed?: any;
   /** 互动召回消息（仅单聊），与 msg_id / event_id 互斥 */
   is_wakeup?: boolean;
+  /** 自动建议（仅单聊的文本、Markdown 消息） */
+  suggest_prompt?: SuggestPrompt[];
   /** 输入中状态（仅单聊，msg_type=6） */
   input_notify?: {
     input_type: 1;

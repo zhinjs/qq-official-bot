@@ -64,6 +64,7 @@ export class PermissionService {
 
     /**
      * 设置频道公告
+     * @deprecated 官方已下线频道公告接口
      */
     async setChannelAnnounce(guildId: string, channelId: string, messageId: string): Promise<Announce> {
         const { data: result } = await this.request.post<Announce>(

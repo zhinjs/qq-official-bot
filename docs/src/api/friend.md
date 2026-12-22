@@ -52,6 +52,22 @@ console.log(result.timestamp, result.ref_idx)
 await bot.sendPrivateMessage(user_id, '好久不见，来看看新功能吧', undefined, { isWakeup: true })
 ```
 
+### 自动建议
+
+单聊的文本、Markdown 消息可附带自动建议，用户点击后直接作为用户消息发送。最多 3 条，每条最多 20 个汉字：
+
+```typescript
+await bot.sendPrivateMessage(user_id, '你好，想了解什么？', undefined, {
+    suggestPrompt: ['今天适合做点什么？', '讲个冷笑话'],
+})
+
+bot.on('message.private.friend', async (event) => {
+    await event.reply('收到', { suggestPrompt: ['继续'] })
+})
+```
+
+用于群聊、频道或富媒体、卡片消息时会抛出 `TypeError`。流式消息见[下文](#结束时附带自动建议)。
+
 ### 输入中状态
 
 在被动回复窗口内展示「对方正在输入」（`msg_type=6`），持续 1-60 秒：
@@ -121,6 +137,18 @@ await bot.sendPrivateStream(user_id, tokenIterator, {
 
 `replace` 模式下 SDK 会把已下发前缀拼成全文再发，满足官方「须以上游已下发前缀开头」的约束。`append` 则每次只下发本次新增文本。
 
+#### 结束时附带自动建议
+
+`end` 的第 2 个参数（或创建时的 `suggestPrompt` 选项）可附带自动建议，用户点击后直接作为用户消息发送。最多 3 条，每条最多 20 个汉字：
+
+```typescript
+const stream = event.replyStream({ contentType: 'markdown' })
+await stream.write('回答正文')
+await stream.end('', ['继续展开讲讲', '换成更短的版本'])
+```
+
+此时 SDK 会先发完正文，再以 `input_state=20`（而不是 `10`）结束。
+
 底层也可自己控分片：
 
 ```typescript
@@ -149,7 +177,8 @@ await bot.sendPrivateStreamMessage(user_id, {
 | 字段 | 说明 |
 |------|------|
 | `input_mode` | `append`（默认）拼接增量；`replace` 下发当前全文 |
-| `input_state` | `1` 生成中，`10` 生成结束 |
+| `input_state` | `1` 生成中，`10` 生成结束，`11` 自动建议生成中，`20` 消息发送完成 |
+| `suggest_prompt` | 自动建议 `{ text }[]`，仅 `input_state=20` 时携带；使用时不能再发送状态 `10` |
 | `content_type` | `text` 或 `markdown` |
 | `is_wakeup` | `true` 时不校验 `msg_id` / `event_id` 有效期 |
 
