@@ -1,7 +1,13 @@
 import type { Bot } from "@/bot";
 import { AuditType, ReactionTargetType, type Dict, type Emoji } from "@/types";
 import type { EventParser } from "@/events/index";
-import type { JoinRequestVerifyInfo } from '@/services/group'
+import type {
+    GroupBotPermission,
+    GroupBotPermissionItem,
+    GroupMemberRole,
+    GroupReceiveMessageSetting,
+    JoinRequestVerifyInfo,
+} from '@/services/group'
 
 export class NoticeEvent {
     notice_type: NoticeEvent.Type
@@ -222,6 +228,7 @@ export namespace FriendChangeNoticeEvent {
         }
     }
 }
+/** @deprecated 官方已下线 GROUP_MSG_RECEIVE / GROUP_MSG_REJECT，请改用 GroupBotRecvScopeNoticeEvent */
 export class GroupReceiveNoticeEvent extends NoticeEvent {
     group_id: string
     operator_id: string
@@ -358,6 +365,121 @@ export class GroupJoinRequestNoticeEvent extends NoticeEvent {
 export namespace GroupJoinRequestNoticeEvent {
     export const parse: EventParser = function (this: Bot, _event, payload) {
         return new GroupJoinRequestNoticeEvent(this, payload)
+    }
+}
+
+/** 群机器人状态与权限类通知的公共字段。 */
+abstract class GroupBotStatusNoticeEvent extends NoticeEvent {
+    notice_type: 'group' = 'group'
+    group_id: string
+    /** 操作者 OpenID */
+    operator_id: string
+    /** 事件时间（Unix 秒） */
+    time: number
+
+    constructor(bot: Bot, payload: Dict) {
+        super(bot, payload)
+        this.group_id = payload.group_openid
+        this.operator_id = payload.op_member_openid
+        this.time = parseNoticeTimestamp(payload.timestamp)
+    }
+}
+
+/** 机器人主动消息开关变更（GROUP_BOT_PROACTIVE_MSG_CHANGE）。 */
+export class GroupBotProactiveMsgNoticeEvent extends GroupBotStatusNoticeEvent {
+    sub_type: 'bot_proactive_msg_change' = 'bot_proactive_msg_change'
+    bot_openid: string
+    /** 变更后是否允许主动消息 */
+    allow_proactive_msg: boolean
+    previous_allow_proactive_msg: boolean
+
+    constructor(bot: Bot, payload: Dict) {
+        super(bot, payload)
+        this.bot_openid = payload.bot_openid
+        this.allow_proactive_msg = payload.allow_proactive_msg
+        this.previous_allow_proactive_msg = payload.previous_allow_proactive_msg
+        bot.logger.info(`群(${this.group_id})${this.allow_proactive_msg ? '开启' : '关闭'}机器人主动消息. 操作人：${this.operator_id}`)
+    }
+}
+
+export namespace GroupBotProactiveMsgNoticeEvent {
+    export const parse: EventParser = function (this: Bot, _event, payload) {
+        return new GroupBotProactiveMsgNoticeEvent(this, payload)
+    }
+}
+
+/** 机器人接收消息范围变更（GROUP_BOT_RECV_SCOPE_CHANGE）；event_id 可用于被动回复。 */
+export class GroupBotRecvScopeNoticeEvent extends GroupBotStatusNoticeEvent {
+    sub_type: 'bot_recv_scope_change' = 'bot_recv_scope_change'
+    bot_openid: string
+    /** 变更后的接收范围 */
+    recv_msg_setting: GroupReceiveMessageSetting
+    previous_recv_msg_setting: GroupReceiveMessageSetting
+
+    constructor(bot: Bot, payload: Dict) {
+        super(bot, payload)
+        this.bot_openid = payload.bot_openid
+        this.recv_msg_setting = payload.recv_msg_setting
+        this.previous_recv_msg_setting = payload.previous_recv_msg_setting
+        bot.logger.info(`群(${this.group_id})机器人接收消息范围变更：${this.previous_recv_msg_setting} -> ${this.recv_msg_setting}. 操作人：${this.operator_id}`)
+    }
+}
+
+export namespace GroupBotRecvScopeNoticeEvent {
+    export const parse: EventParser = function (this: Bot, _event, payload) {
+        return new GroupBotRecvScopeNoticeEvent(this, payload)
+    }
+}
+
+/** 机器人管理员权限变更（GROUP_BOT_PERMISSION_CHANGE），一次操作的多项变更在同一事件内下发。 */
+export class GroupBotPermissionNoticeEvent extends GroupBotStatusNoticeEvent {
+    sub_type: 'bot_permission_change' = 'bot_permission_change'
+    bot_openid: string
+    changes: GroupBotPermissionNoticeEvent.Change[]
+
+    constructor(bot: Bot, payload: Dict) {
+        super(bot, payload)
+        this.bot_openid = payload.bot_openid
+        this.changes = payload.changes ?? []
+        bot.logger.info(`群(${this.group_id})机器人管理员权限变更：${this.changes.map(item => `${item.permission}=${item.enabled}`).join(', ')}. 操作人：${this.operator_id}`)
+    }
+}
+
+export namespace GroupBotPermissionNoticeEvent {
+    export interface Change {
+        permission: GroupBotPermission
+        /** 变更后是否开启 */
+        enabled: boolean
+    }
+    export const parse: EventParser = function (this: Bot, _event, payload) {
+        return new GroupBotPermissionNoticeEvent(this, payload)
+    }
+}
+
+/** 群成员角色变更（GROUP_MEMBER_ROLE_CHANGE），机器人被设为或取消管理员时触发。 */
+export class GroupMemberRoleNoticeEvent extends GroupBotStatusNoticeEvent {
+    sub_type: 'member_role_change' = 'member_role_change'
+    /** 被变更成员的 openid */
+    user_id: string
+    /** 变更后角色 */
+    member_role: GroupMemberRole
+    previous_member_role: GroupMemberRole
+    /** 当前管理员权限快照，查询失败时为空 */
+    admin_permissions: GroupBotPermissionItem[]
+
+    constructor(bot: Bot, payload: Dict) {
+        super(bot, payload)
+        this.user_id = payload.member_openid
+        this.member_role = payload.member_role
+        this.previous_member_role = payload.previous_member_role
+        this.admin_permissions = payload.admin_permissions ?? []
+        bot.logger.info(`群(${this.group_id})成员(${this.user_id})角色变更：${this.previous_member_role} -> ${this.member_role}. 操作人：${this.operator_id}`)
+    }
+}
+
+export namespace GroupMemberRoleNoticeEvent {
+    export const parse: EventParser = function (this: Bot, _event, payload) {
+        return new GroupMemberRoleNoticeEvent(this, payload)
     }
 }
 

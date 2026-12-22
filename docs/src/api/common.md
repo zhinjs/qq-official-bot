@@ -110,6 +110,7 @@ await bot.sendGroupMessage(group_id, '第二次回复', { id: original_message_i
 | `msgSeq` | `number` | 请求体中的 `msg_seq`；不传时保留随机生成的行为 |
 | `timeout` | `number` | 发送请求超时，单位毫秒；默认 10000 |
 | `isWakeup` | `boolean` | 作为互动召回消息发送（仅单聊），与被动回复互斥 |
+| `suggestPrompt` | `(string \| { text: string })[]` | 自动建议（仅单聊文本、Markdown），最多 3 条，每条最多 20 个汉字 |
 
 单聊/群聊的 `msg_id` 与 `event_id` 二选一：`source` 同时带有 `id` 和 `event_id` 时，SDK 只发送 `msg_id`（频道接口保持原行为）。
 
@@ -118,6 +119,34 @@ await bot.sendGroupMessage(group_id, '第二次回复', { id: original_message_i
 同一 `msg_id` 的不同回复由调用方递增 `msgSeq`；同一次发送超时后若决定重试，应复用原来的 `source`、消息内容和 `msgSeq`。SDK 仅透传指定序号，不自动计数或重试。未提供序号时仍使用随机值。
 
 官方规则：[消息收发概述](https://bot.q.qq.com/wiki/develop/api-v2/server-inter/message/overview.html#消息去重)。
+
+## 错误处理
+
+接口调用失败时抛出 `ApiError`。请依据 `code` 判断错误类型，不要依据 `message`（官方可能随时调整文案）。
+
+| 字段 | 说明 |
+|------|------|
+| `code` | 平台错误码（响应体 `err_code`）；响应体未携带时为 HTTP 状态码 |
+| `status` | HTTP 状态码 |
+| `traceId` | 链路追踪 ID，向平台反馈问题时提供 |
+| `retryable` | 官方是否允许重试：仅 `50000000`-`59999999` 与 `40011027`（AccessToken 失效，需先刷新凭证） |
+| `url` / `data` | 请求路径 / 原始响应体 |
+
+```typescript
+import { ApiError } from 'qq-official-bot'
+
+try {
+    await bot.sendPrivateMessage(user_id, '你好')
+} catch (error) {
+    if (error instanceof ApiError && error.code === 40054013) {
+        console.log('用户已拒收主动消息，停止发送')
+    } else {
+        throw error
+    }
+}
+```
+
+SDK 不会自动重试。自行重试时请限制总次数、使用指数退避加随机抖动，并复用同一个 `msg_id` 与 `msgSeq`；对不可重试的错误反复调用，平台可能暂停机器人使用该接口。详见[错误处理与重试策略](https://bot.q.qq.com/wiki/develop/api-v2/dev-prepare/api-call-guide.html)。
 
 ## 📁 文件上传
 

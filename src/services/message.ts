@@ -7,7 +7,8 @@ import { Sendable, Quotable } from '@/elements'
 import { MessageBuilder, BuildResult, FileProcessor, PrivateMessageStream } from '@/message'
 import type { MessagePayload } from '@/message/builder'
 import type { FileUploadResult } from '@/message'
-import type { CreatePrivateStreamOptions, StreamMessagePayload, StreamMessageResult } from '@/message/stream'
+import { normalizeSuggestPrompt } from '@/message/stream'
+import type { CreatePrivateStreamOptions, StreamMessagePayload, StreamMessageResult, SuggestPrompt } from '@/message/stream'
 import { randomInt } from 'crypto'
 import { Message } from '@/message/parser'
 import { DMS, Dict } from '@/types'
@@ -21,6 +22,8 @@ export interface SendOptions {
      * 与被动回复互斥，开启后不会携带 msg_id / event_id。
      */
     isWakeup?: boolean;
+    /** 自动建议（仅单聊的文本、Markdown 消息）：最多 3 条，每条最多 20 个汉字，点击后作为用户消息发送。 */
+    suggestPrompt?: readonly (string | SuggestPrompt)[];
 }
 
 export interface SendResult {
@@ -208,6 +211,13 @@ export class MessageService {
             buildResult.messagePayload.is_wakeup = true
             delete buildResult.messagePayload.msg_id
             delete buildResult.messagePayload.event_id
+        }
+        if (options.suggestPrompt?.length) {
+            const msgType = buildResult.messagePayload.msg_type ?? 0
+            if (target.kind !== 'private' || buildResult.isFile || (msgType !== 0 && msgType !== 2)) {
+                throw new TypeError('自动建议（suggestPrompt）仅支持单聊的文本、Markdown 消息')
+            }
+            buildResult.messagePayload.suggest_prompt = normalizeSuggestPrompt(options.suggestPrompt)
         }
 
         if (buildResult.isFile) {

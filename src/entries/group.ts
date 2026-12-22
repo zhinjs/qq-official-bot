@@ -43,6 +43,11 @@ export class Group {
         return this.bot.groupService.getBotState(this.id)
     }
 
+    /** 分页查询群公告与入群须知。 */
+    announces(options: PageOptions = {}) {
+        return this.bot.groupService.getAnnounces(this.id, options)
+    }
+
     members(options: GetGroupMembersOptions = {}) {
         return this.bot.groupService.getMembers(this.id, options)
     }
