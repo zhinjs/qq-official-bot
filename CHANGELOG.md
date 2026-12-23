@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.3.6](https://github.com/zhinjs/qq-official-bot/compare/v1.3.5...v1.3.6) (2026-12-22)
+
+
+### Features
+
+* support QQ open platform updates through 2026-12-18 ([b66b6d8](https://github.com/zhinjs/qq-official-bot/commit/b66b6d857e7422b527219cb34463a7a6a0b0599a))
+* support QQ open platform updates through 2026-12-18 ([f0c6a91](https://github.com/zhinjs/qq-official-bot/commit/f0c6a91c84bda5912aa031fa263c0c5d9cb95547))
+
 ## [1.3.5](https://github.com/zhinjs/qq-official-bot/compare/v1.3.4...v1.3.5) (2026-11-17)
 
 
